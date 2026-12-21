@@ -7943,21 +7943,20 @@ a.ledger-chip:focus-visible {
 
 /* ── Touch targets ────────────────────────────────────────────────── */
 
-/* On a phone the row action icons were 36x36 and the pagination buttons 34px
-   tall — under the ~40px a thumb needs. Scoped to coarse pointers so the
-   desktop density these were tuned for is untouched. */
+/* Give text buttons a 44px minimum height and icon buttons a 44px square
+   target on touch screens without increasing the desktop control sizes. */
 @media (pointer: coarse) {
   .button {
-    min-height: 42px;
+    min-height: 44px;
   }
 
   .button--icon {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
 
   .button--small {
-    min-height: 40px;
+    min-height: 44px;
     padding: 8px 14px;
   }
 
