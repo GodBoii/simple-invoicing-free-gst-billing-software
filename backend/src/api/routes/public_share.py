@@ -417,7 +417,7 @@ def _whatsapp_destination() -> str:
 def _captions(link: ShareLink, summary: ShareSummary) -> tuple[str, str, str]:
     """(party label, date label, amount label) for the summary card."""
     party, date, amount = _default_captions(link)
-    return party, date, summary.amount_caption or amount
+    return summary.party_caption or party, date, summary.amount_caption or amount
 
 
 def _default_captions(link: ShareLink) -> tuple[str, str, str]:

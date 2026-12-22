@@ -56,7 +56,10 @@ from src.services.pdf_templates.thermal_template import (
     thermal_quotation_doc,
     thermal_receipt_doc,
 )
-from src.services.pdf_templates.quotation_template import NOT_A_TAX_INVOICE_NOTE
+from src.services.pdf_templates.quotation_template import (
+    NOT_A_TAX_INVOICE_NOTE,
+    NOT_A_TAX_INVOICE_NOTE_COMPOSITION,
+)
 from src.services.credit_note import credit_note_line_serials
 from src.services.serial_service import SerialManager
 from src.services.upi import (
@@ -831,6 +834,7 @@ class ShareSummary:
     tds_label: str | None = None
     paid_label: str | None = None
     balance_label: str | None = None
+    party_caption: str | None = None
 
 
 def _upi_fields(payment: UpiPaymentRequest | None, currency: str, *, with_button: bool = False) -> dict:
@@ -1071,7 +1075,7 @@ def build_share_summary(db: Session, link: ShareLink) -> ShareSummary | None:
         quotation = get_quotation(db, link.company_id, link.resource_id)
         if quotation is None:
             return None
-        return _quotation_summary(quotation, company_name, currency, logo_data, logo_mime_type)
+        return _quotation_summary(db, quotation, company, currency, logo_data, logo_mime_type)
 
     if link.resource_type == RESOURCE_SALES_REPORT:
         view = sales_report_view(db, link, currency, _fmt_currency)
@@ -1100,17 +1104,28 @@ def build_share_summary(db: Session, link: ShareLink) -> ShareSummary | None:
 
 
 def _quotation_summary(
+    db: Session,
     quotation: Quotation,
-    company_name: str,
+    company: CompanyProfile | None,
     currency: str,
     logo_data: str | None,
     logo_mime_type: str | None,
 ) -> ShareSummary:
     """An offer, not a bill: never any UPI fields, whatever the company has switched on."""
-    label = "Proforma Invoice" if quotation.document_type == DOCUMENT_PROFORMA else "Quotation"
+    proforma = quotation.document_type == DOCUMENT_PROFORMA
+    label = "Proforma Invoice" if proforma else "Quotation"
     notice = None
     if quotation.status == STATUS_CONVERTED:
-        notice = f"This {label.lower()} has been converted to an invoice."
+        # A scheme change cannot change the kind of bill already issued.
+        bill_of_supply = db.query(Invoice.bill_of_supply).filter(
+            company_scope(Invoice.company_id, quotation.company_id),
+            Invoice.source_quotation_id == quotation.id,
+            Invoice.status == "active",
+        ).scalar()
+        if bill_of_supply:
+            notice = f"This {label.lower()} has been turned into a bill of supply."
+        else:
+            notice = f"This {label.lower()} has been converted to an invoice."
     elif quotation.status == STATUS_DECLINED:
         notice = f"This {label.lower()} was declined."
     elif quotation.is_expired_on(india_today()):
@@ -1121,7 +1136,7 @@ def _quotation_summary(
     return ShareSummary(
         title=f"{label} {quotation.quotation_number}",
         party_name=quotation.ledger_name or "",
-        company_name=quotation.company_name or company_name,
+        company_name=quotation.company_name or (company.name if company else ""),
         amount_label=_fmt_currency(float(quotation.total_amount or 0), quotation.company_currency_code or currency),
         date_label=_fmt_date(quotation.quotation_date),
         pdf_filename=f"{quotation.document_type}_{number}.pdf",
@@ -1132,7 +1147,9 @@ def _quotation_summary(
         and quotation.ledger.deleted_at is None,
         logo_data=quotation.company_logo_data or logo_data,
         logo_mime_type=quotation.company_logo_mime_type or logo_mime_type,
-        document_note=NOT_A_TAX_INVOICE_NOTE,
+        party_caption="Issued to" if proforma else None,
+        amount_caption="Proforma total" if proforma else None,
+        document_note=NOT_A_TAX_INVOICE_NOTE_COMPOSITION if is_composition(company) else NOT_A_TAX_INVOICE_NOTE,
         status_notice=notice,
     )
 
